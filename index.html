@@ -87,14 +87,23 @@ function scanChart(){
     for(let i=2;i<recent.length;i++){
      let a=recent[i-2],d=recent[i];
      // Only draw the directional gap candidate selected by the user.
-     if(isBuy && d.top<a.bottom-3){
-      count++;levels.push({type:"bull",x:a.x,y:d.top,w:d.x-a.x,h:a.bottom-d.top,label:"POSSIBLE BULL FVG"});
-     } else if(!isBuy && d.bottom>a.top+3){
-      count++;levels.push({type:"bear",x:a.x,y:a.top,w:d.x-a.x,h:d.bottom-a.top,label:"POSSIBLE BEAR FVG"});
+     // Conservative screen-space proxy; still requires manual candle verification.
+     let gapPx=Math.max(5,h*.004);
+     if(isBuy && d.bottom<a.top-gapPx){
+      count++;levels.push({type:"bull",x:a.x,y:d.bottom,w:d.x-a.x,h:a.top-d.bottom,label:"POSSIBLE BULL FVG"});
+     } else if(!isBuy && d.top>a.bottom+gapPx){
+      count++;levels.push({type:"bear",x:a.x,y:a.bottom,w:d.x-a.x,h:d.top-a.bottom,label:"POSSIBLE BEAR FVG"});
      }
     }
+    // Keep the chart readable: retain only the latest candidate, not dozens of boxes.
+    if(count>1){
+      let latest=levels.filter(z=>z.label.includes("FVG")).slice(-1)[0];
+      levels=levels.filter(z=>!z.label.includes("FVG"));
+      if(latest)levels.push(latest);
+      count=1;
+    }
     findings.push(["FVG / IFVG",count
-      ? `${count} possible ${isBuy?"bullish":"bearish"} imbalance area(s) marked. The scan cannot verify a valid three-candle ICT FVG or prove an IFVG inversion; check candle wicks and subsequent price action.`
+      ? `One possible recent ${isBuy?"bullish":"bearish"} gap candidate marked. This pixel estimate cannot verify a valid ICT three-candle FVG or prove an IFVG inversion; inspect candle wicks and subsequent price action.`
       : `No obvious ${isBuy?"bullish":"bearish"} imbalance candidate found by the pixel scan. IFVG status is not established.`]);
    }
    if(picks.includes("Liquidity")){
@@ -137,7 +146,14 @@ function scanChart(){
   cx.fillStyle="#061018d9";cx.fillRect(8,8,Math.min(w-16,310),26);
   cx.fillStyle="#fff";cx.font="bold 12px system-ui";
   cx.fillText(`TRADE CHECKER · ${side.toUpperCase()} SCAN · ${candles.length} groups`,16,26);
-  annotated=c;$("outputPanel").classList.remove("hidden");$("reportPanel").classList.remove("hidden");
+  // Paint the processed chart into the visible output canvas.
+  const preview=$("result");
+  preview.width=w; preview.height=h;
+  const previewCtx=preview.getContext("2d");
+  previewCtx.clearRect(0,0,w,h);
+  previewCtx.drawImage(c,0,0);
+  annotated=preview;
+  $("outputPanel").classList.remove("hidden");$("reportPanel").classList.remove("hidden");
   $("findings").innerHTML=`<p><b>Requested direction:</b> ${side.toUpperCase()} / ${isBuy?"bullish":"bearish"}. <b>${candles.length}</b> candle-like groups scanned; <b>${levels.length}</b> directional overlay(s) drawn.</p>`+
    findings.map(([a,b])=>`<div class="finding"><span class="tag">ESTIMATE</span><b>${a}</b><br>${b}</div>`).join("");
   $("bar").style.width="100%";$("status").textContent=`${side.toUpperCase()} scan complete. Review annotations carefully.`;
